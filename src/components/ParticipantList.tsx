@@ -1,5 +1,5 @@
 import { useRoom } from '@/context/RoomContext';
-import { Mic, MicOff, Crown, Copy, Check } from 'lucide-react';
+import { Mic, MicOff, Crown, Copy, Check, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 
@@ -17,9 +17,11 @@ export default function ParticipantList() {
 
   const copyInvite = () => {
     if (!room) return;
-    navigator.clipboard.writeText(room.room_code);
+    const url = `${window.location.origin}/?room=${room.room_code}`;
+    navigator.clipboard.writeText(url);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+    // toast.success('Invite link copied to clipboard!'); // Optional: toast feedback
   };
 
   const handleMicClick = () => {
@@ -41,9 +43,10 @@ export default function ParticipantList() {
           <button
             onClick={copyInvite}
             className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-foreground transition-all border border-white/10"
-            aria-label="Copy room code"
+            aria-label="Copy invite link"
+            title="Copy Invite Link"
           >
-            {copied ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+            {copied ? <Check className="w-4 h-4 text-green-500" /> : <Share2 className="w-4 h-4" />}
           </button>
         </div>
       </div>
@@ -102,8 +105,8 @@ export default function ParticipantList() {
           <button
             onClick={handleMicClick}
             className={`w-full py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all shadow-lg ${!currentUser.is_muted && isInVoice
-                ? 'bg-primary text-white hover:bg-primary/90' // Active state
-                : 'bg-secondary text-secondary-foreground hover:bg-secondary/80' // Inactive/Muted state
+              ? 'bg-primary text-white hover:bg-primary/90' // Active state
+              : 'bg-secondary text-secondary-foreground hover:bg-secondary/80' // Inactive/Muted state
               }`}
           >
             {!currentUser.is_muted && isInVoice ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}

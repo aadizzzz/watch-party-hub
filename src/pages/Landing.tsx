@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRoom } from '@/context/RoomContext';
 import { motion } from 'framer-motion';
@@ -11,6 +11,17 @@ export default function Landing() {
   const [name, setName] = useState('');
   const [roomCode, setRoomCode] = useState('');
   const [mode, setMode] = useState<'idle' | 'create' | 'join'>('idle');
+
+  // Check for room code in URL
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    if (roomParam) {
+      setRoomCode(roomParam.toUpperCase());
+      setMode('join');
+      toast.success('Room code auto-filled from link!');
+    }
+  }, []);
 
   const handleCreate = async () => {
     if (!name.trim()) { toast.error('Enter your name'); return; }

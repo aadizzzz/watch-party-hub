@@ -220,8 +220,8 @@ export default function ControlBar({
                                 <button
                                     onClick={voice.isInVoice ? voice.toggleMute : voice.joinVoice}
                                     className={`p-2 rounded-full transition-colors relative z-10 ${voice.isMicOn
-                                            ? 'bg-primary text-white'
-                                            : 'bg-red-500/20 text-red-500 hover:bg-red-500/30'
+                                        ? 'bg-primary text-white'
+                                        : 'bg-red-500/20 text-red-500 hover:bg-red-500/30'
                                         }`}
                                     aria-label={voice.isMicOn ? "Mute Microphone" : "Unmute/Join Voice"}
                                 >
