@@ -4,9 +4,16 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 
 export default function ParticipantList() {
-  const { room, participants, sessionId, toggleMute } = useRoom();
+  const { room, participants, sessionId, toggleMute, joinVoice, isInVoice } = useRoom();
   const [copied, setCopied] = useState(false);
+  // Find current user in participants list
   const currentUser = participants.find((p) => p.session_id === sessionId);
+
+  // If currentUser is not found (rare race condition), we can still use voice controls
+  // But for the "Unmute" text logic, we rely on local voice state if the participant record update lags.
+  // Actually, let's rely on voice.isMicOn from useRoom for the button state if possible?
+  // But this list renders all participants.
+  // For the "Me" entry:
 
   const copyInvite = () => {
     if (!room) return;
@@ -15,27 +22,35 @@ export default function ParticipantList() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleMicClick = () => {
+    if (isInVoice) {
+      toggleMute();
+    } else {
+      joinVoice();
+    }
+  };
+
   return (
-    <div className="flex flex-col">
-      <div className="px-4 py-3 border-b border-border">
+    <div className="flex flex-col h-full bg-secondary/20">
+      <div className="px-4 py-3 border-b border-white/10">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Room Code</p>
-            <p className="font-display font-bold text-primary tracking-widest">{room?.room_code}</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Room Code</p>
+            <p className="font-mono font-bold text-foreground text-lg tracking-widest">{room?.room_code}</p>
           </div>
           <button
             onClick={copyInvite}
-            className="p-2 rounded-lg bg-secondary text-secondary-foreground hover:bg-primary hover:text-primary-foreground transition-all"
+            className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-foreground transition-all border border-white/10"
             aria-label="Copy room code"
           >
-            {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+            {copied ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
           </button>
         </div>
       </div>
 
-      <div className="px-4 py-3">
-        <h3 className="font-display font-semibold text-foreground text-sm mb-3">
-          Watching ({participants.length}/6)
+      <div className="flex-1 overflow-y-auto px-4 py-3 custom-scrollbar">
+        <h3 className="font-semibold text-foreground text-xs uppercase tracking-wider mb-3 opacity-70">
+          Participants ({participants.length})
         </h3>
         <div className="space-y-2">
           {participants.map((p) => (
@@ -43,34 +58,39 @@ export default function ParticipantList() {
               key={p.id}
               initial={{ opacity: 0, x: -10 }}
               animate={{ opacity: 1, x: 0 }}
-              className="flex items-center gap-3 p-2 rounded-lg bg-secondary/50"
+              className={`flex items-center gap-3 p-2 rounded-lg transition-colors ${p.session_id === sessionId ? 'bg-primary/10 border border-primary/20' : 'bg-secondary/40 border border-transparent'
+                }`}
             >
-              <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-xs font-semibold text-primary">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-primary/50 flex items-center justify-center text-xs font-bold text-white shadow-sm">
                 {p.name.charAt(0).toUpperCase()}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-medium text-foreground truncate">{p.name}</span>
-                  {p.is_host && <Crown className="w-3 h-3 text-primary flex-shrink-0" />}
+                  <span className={`text-sm font-medium truncate ${p.session_id === sessionId ? 'text-primary' : 'text-foreground'}`}>
+                    {p.name}
+                  </span>
+                  {p.is_host && <Crown className="w-3 h-3 text-yellow-500 fill-yellow-500 flex-shrink-0" />}
                   {p.session_id === sessionId && (
                     <span className="text-[10px] text-muted-foreground">(you)</span>
                   )}
                 </div>
               </div>
+
+              {/* Mic Icon */}
               {p.session_id === sessionId ? (
                 <button
-                  onClick={toggleMute}
-                  className={`p-1.5 rounded-lg transition-colors ${
-                    p.is_muted ? 'text-destructive bg-destructive/10' : 'text-success bg-success/10'
-                  }`}
-                  aria-label={p.is_muted ? 'Unmute' : 'Mute'}
+                  onClick={handleMicClick}
+                  className={`p-1.5 rounded-full transition-all ${!p.is_muted && isInVoice ? 'bg-primary text-white shadow-glow' : 'text-muted-foreground hover:text-foreground hover:bg-white/10'
+                    }`}
+                  title={isInVoice ? (p.is_muted ? "Unmute" : "Mute") : "Join Voice"}
                 >
-                  {p.is_muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  {/* If not in voice, always show MicOff (or Join icon?). If muted, MicOff. If unmuted, Mic. */}
+                  {!p.is_muted && isInVoice ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
                 </button>
               ) : (
-                <span className={`p-1.5 ${p.is_muted ? 'text-destructive/50' : 'text-success/50'}`}>
-                  {p.is_muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                </span>
+                <div className={`p-1.5 ${!p.is_muted ? 'text-primary animate-pulse-subtle' : 'text-muted-foreground/50'}`}>
+                  {!p.is_muted ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                </div>
               )}
             </motion.div>
           ))}
@@ -78,17 +98,16 @@ export default function ParticipantList() {
       </div>
 
       {currentUser && (
-        <div className="px-4 mt-auto pb-4">
+        <div className="p-4 border-t border-white/10">
           <button
-            onClick={toggleMute}
-            className={`w-full py-3 rounded-lg font-medium text-sm flex items-center justify-center gap-2 transition-all ${
-              currentUser.is_muted
-                ? 'bg-destructive/10 text-destructive border border-destructive/20'
-                : 'bg-success/10 text-success border border-success/20'
-            }`}
+            onClick={handleMicClick}
+            className={`w-full py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all shadow-lg ${!currentUser.is_muted && isInVoice
+                ? 'bg-primary text-white hover:bg-primary/90' // Active state
+                : 'bg-secondary text-secondary-foreground hover:bg-secondary/80' // Inactive/Muted state
+              }`}
           >
-            {currentUser.is_muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            {currentUser.is_muted ? 'Unmute' : 'Mute'}
+            {!currentUser.is_muted && isInVoice ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+            {!currentUser.is_muted && isInVoice ? 'Mute Microphone' : (isInVoice ? 'Unmute Microphone' : 'Join Voice & Unmute')}
           </button>
         </div>
       )}

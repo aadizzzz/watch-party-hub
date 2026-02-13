@@ -1,5 +1,8 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { RealtimeChannel } from '@supabase/supabase-js';
+
+import { useVoiceChat } from '@/hooks/useVoiceChat';
 
 export interface Participant {
   id: string;
@@ -35,22 +38,46 @@ interface RoomContextValue {
   sessionId: string;
   isHost: boolean;
   loading: boolean;
+  outgoingStream: MediaStream | null; // For host
+  incomingStream: MediaStream | null; // For participant
+  rtcStatus: string;
+  setOutgoingStream: (stream: MediaStream | null) => void;
+  connectToStream: () => void;
   createNewRoom: (hostName: string) => Promise<string | null>;
   joinRoom: (roomCode: string, name: string) => Promise<boolean>;
   leaveRoom: () => Promise<void>;
   sendMessage: (text: string) => Promise<void>;
   toggleMute: () => Promise<void>;
+  joinVoice: () => Promise<void>;
+  isInVoice: boolean;
+  isMicOn: boolean;
   setPlaybackState: (isPlaying: boolean, currentTime: number) => Promise<void>;
   setVideoName: (name: string) => Promise<void>;
+  // Sync
+  lastSync: { currentTime: number; isPlaying: boolean; timestamp: number } | null;
+  broadcastSync: (currentTime: number, isPlaying: boolean) => Promise<void>;
+  roomChannel: RealtimeChannel | null;
 }
 
 const RoomContext = createContext<RoomContextValue | null>(null);
+
+// Helper to generate UUIDs even in non-secure contexts
+function generateUUID(): string {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  // Fallback for non-secure contexts (http://IP:PORT)
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+    var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+}
 
 // Persistent session ID per browser tab
 function getSessionId(): string {
   let sid = sessionStorage.getItem('wp_session_id');
   if (!sid) {
-    sid = crypto.randomUUID();
+    sid = generateUUID();
     sessionStorage.setItem('wp_session_id', sid);
   }
   return sid;
@@ -69,13 +96,219 @@ export function RoomProvider({ children }: { children: ReactNode }) {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
+  const [roomChannel, setRoomChannel] = useState<RealtimeChannel | null>(null); // State for channel
+
+  // Voice Chat Hook - Pass dependencies
+  const voice = useVoiceChat({ sessionId, roomChannel });
+
+  // WebRTC State
+  const [outgoingStream, setOutgoingStream] = useState<MediaStream | null>(null);
+  const outgoingStreamRef = useRef<MediaStream | null>(null); // Ref for access in stable callbacks
+  const [incomingStream, setIncomingStream] = useState<MediaStream | null>(null);
+  // Sync State
+  const [lastSync, setLastSync] = useState<{ currentTime: number; isPlaying: boolean; timestamp: number } | null>(null);
+
+  const [rtcStatus, setRtcStatus] = useState<string>('Idle');
+  const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const hostPeerRef = useRef<RTCPeerConnection | null>(null); // For participants to connect to host
 
   const isHost = room?.host_session_id === sessionId;
+
+  // Restore session on mount
+  useEffect(() => {
+    const checkSession = async () => {
+      const savedRoomCode = sessionStorage.getItem('wp_active_room');
+      if (savedRoomCode && !room) {
+        console.log('[Room] Found active session, attempting rejoin:', savedRoomCode);
+        setLoading(true);
+
+        const { data: roomData, error } = await supabase
+          .from('rooms')
+          .select('*')
+          .eq('room_code', savedRoomCode)
+          .single();
+
+        if (roomData && !error) {
+          // Check if we are still a participant?
+          const { data: participant } = await supabase
+            .from('participants')
+            .select('*')
+            .eq('room_id', roomData.id)
+            .eq('session_id', sessionId)
+            .single();
+
+          if (participant) {
+            console.log('[Room] Rejoined successfully as', participant.name);
+            setRoom(roomData as RoomData);
+          } else {
+            // We were kicked or session expired?
+            // Option: Auto-rejoin as "returned user" or just clear session
+            console.log('[Room] Session found but participant entry missing. Clearing session.');
+            sessionStorage.removeItem('wp_active_room');
+          }
+        } else {
+          sessionStorage.removeItem('wp_active_room');
+        }
+        setLoading(false);
+      }
+    };
+    checkSession();
+  }, []);
+
+  // Sync ref with state
+  useEffect(() => {
+    outgoingStreamRef.current = outgoingStream;
+  }, [outgoingStream]);
+
+  // WebRTC Config
+  const rtcConfig: RTCConfiguration = {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      {
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+    ],
+  };
+
+
+
+  // Broadcast signaling (Offer, Answer, ICE, New Peer)
+  const channelRef = useRef<RealtimeChannel | null>(null);
+
+  // Keep ref in sync with state for event handlers if needed, 
+  // though we mostly use state now. But broadcastSignal uses ref.
+  useEffect(() => {
+    channelRef.current = roomChannel;
+  }, [roomChannel]);
+
+  const broadcastSignal = async (payload: any) => {
+    if (!channelRef.current) {
+      console.error('[Realtime] No active channel to send signal');
+      return;
+    }
+    // ... rest of function using channelRef.current
+    console.log(`[Realtime] Sending signal: ${payload.type} to ${payload.target || 'ALL'}`);
+    const resp = await channelRef.current.send({
+      type: 'broadcast',
+      event: 'signal',
+      payload: { ...payload, sender: sessionId },
+    });
+    if (resp !== 'ok') console.error('[Realtime] Broadcast failed:', resp);
+  };
+
+  const broadcastSync = async (currentTime: number, isPlaying: boolean) => {
+    if (!channelRef.current) return;
+    // Use efficient fire-and-forget for sync
+    await channelRef.current.send({
+      type: 'broadcast',
+      event: 'signal',
+      payload: { type: 'sync', currentTime, isPlaying, sender: sessionId },
+    });
+  };
+
+  // Initialize WebRTC for Host (when a participant asks to join stream)
+  const handleJoinRequest = async (participantId: string) => {
+    const stream = outgoingStreamRef.current;
+    if (!stream) {
+      console.warn('[WebRTC] Join request received but no outgoing stream ready.');
+      return;
+    }
+    console.log('[WebRTC] Handling join request from:', participantId);
+
+    // Close existing connection if any
+    if (peersRef.current.has(participantId)) {
+      peersRef.current.get(participantId)?.close();
+    }
+
+    const pc = new RTCPeerConnection(rtcConfig);
+    peersRef.current.set(participantId, pc);
+
+    // Add local stream tracks
+    stream.getTracks().forEach(track => pc.addTrack(track, stream));
+
+    // ICE Candidates
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        broadcastSignal({ type: 'ice-candidate', candidate: event.candidate, target: participantId });
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      console.log(`[WebRTC] Host connection to ${participantId}: ${pc.connectionState}`);
+    };
+    pc.oniceconnectionstatechange = () => {
+      console.log(`[WebRTC] Host ICE connection to ${participantId}: ${pc.iceConnectionState}`);
+    };
+
+    // Create Offer
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    broadcastSignal({ type: 'offer', sdp: offer, target: participantId });
+  };
+
+  // Initialize WebRTC for Participant (when receiving an offer)
+  const handleOffer = async (sdp: RTCSessionDescriptionInit, senderId: string) => {
+    setRtcStatus('Received Offer');
+    console.log('[WebRTC] Received offer from host');
+
+    if (hostPeerRef.current) {
+      hostPeerRef.current.close();
+    }
+
+    const pc = new RTCPeerConnection(rtcConfig);
+    hostPeerRef.current = pc;
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        broadcastSignal({ type: 'ice-candidate', candidate: event.candidate, target: senderId });
+      }
+    };
+
+    pc.ontrack = (event) => {
+      console.log('[WebRTC] Received track:', event.streams[0]);
+      setIncomingStream(event.streams[0]);
+      setRtcStatus('Stream Received');
+    };
+
+    pc.onconnectionstatechange = () => {
+      setRtcStatus(`Connection: ${pc.connectionState}`);
+    };
+    pc.oniceconnectionstatechange = () => {
+      console.log(`[WebRTC] Participant ICE connection: ${pc.iceConnectionState}`);
+      setRtcStatus(`ICE: ${pc.iceConnectionState}`);
+    };
+
+    await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    broadcastSignal({ type: 'answer', sdp: answer, target: senderId });
+    setRtcStatus('Sent Answer');
+  };
+
+  const handleAnswer = async (sdp: RTCSessionDescriptionInit, senderId: string) => {
+    const pc = peersRef.current.get(senderId);
+    if (pc) {
+      await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+    }
+  };
+
+  const handleIceCandidate = async (candidate: RTCIceCandidateInit, senderId: string) => {
+    if (isHost) {
+      const pc = peersRef.current.get(senderId);
+      if (pc) await pc.addIceCandidate(new RTCIceCandidate(candidate));
+    } else {
+      if (hostPeerRef.current) await hostPeerRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+    }
+  };
 
   // Subscribe to realtime changes when in a room
   useEffect(() => {
     if (!room) return;
     const roomId = room.id;
+
+    console.log('[Realtime] Subscribing to room channel:', roomId);
 
     // Fetch initial participants & messages
     const fetchInitial = async () => {
@@ -106,12 +339,84 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` }, (payload) => {
         setRoom((prev) => (prev ? { ...prev, ...(payload.new as RoomData) } : prev));
       })
-      .subscribe();
+      .on('broadcast', { event: 'signal' }, (payload) => {
+        // console.log('[Realtime] Signal received:', payload.payload.type, 'from', payload.payload.sender);
+        const { type, target, sender, sdp, candidate, currentTime, isPlaying } = payload.payload;
+
+        if (sender === sessionId) return; // Ignore own signals
+
+        if (type === 'sync') {
+          // Only participants listen to host sync
+          if (!isHost && sender === room?.host_session_id) {
+            setLastSync({ currentTime, isPlaying, timestamp: Date.now() });
+          }
+        }
+        else if (target === sessionId || (type === 'join-request' && isHost)) {
+          if (type === 'join-request' && isHost) handleJoinRequest(sender);
+          else if (type === 'offer' && !isHost) handleOffer(sdp, sender);
+          else if (type === 'answer' && isHost) handleAnswer(sdp, sender);
+          else if (type === 'ice-candidate') handleIceCandidate(candidate, sender);
+        } else {
+          // console.log('[Realtime] Ignoring signal (not for me)');
+        }
+      })
+      .subscribe((status, err) => {
+        console.log(`[Realtime] Subscription status for room-${roomId}:`, status);
+        if (status === 'SUBSCRIBED') {
+          // console.log('[Realtime] Subscribed to signaling channel');
+        }
+        if (err) console.error('[Realtime] Subscription error:', err);
+      });
+
+
+
+    channelRef.current = channel;
+    setRoomChannel(channel);
 
     return () => {
+      console.log('[Realtime] Unsubscribing channel');
       supabase.removeChannel(channel);
+      channelRef.current = null;
+      // Cleanup WebRTC
+      peersRef.current.forEach(pc => pc.close());
+      peersRef.current.clear();
+      if (hostPeerRef.current) hostPeerRef.current.close();
     };
-  }, [room?.id]);
+  }, [room?.id, isHost]); // REMOVED outgoingStream!
+
+  // Trigger stream request when video changes
+  useEffect(() => {
+    if (!isHost && room?.video_name) {
+      console.log('[WebRTC] Video available, requesting stream...');
+      setRtcStatus('Requesting Stream...');
+      // Small delay to ensure host is ready
+      const timer = setTimeout(() => {
+        if (channelRef.current) {
+          channelRef.current.send({
+            type: 'broadcast',
+            event: 'signal',
+            payload: { type: 'join-request', sender: sessionId },
+          });
+          setRtcStatus('Sent Join Request');
+        }
+      }, 2000);
+      return () => clearTimeout(timer);
+    }
+  }, [room?.video_name, isHost, sessionId]);
+
+  const connectToStream = useCallback(() => {
+    if (!channelRef.current) {
+      console.warn('[Realtime] Cannot request stream: No active channel');
+      return;
+    }
+    setRtcStatus('Manually Requesting...');
+    channelRef.current.send({
+      type: 'broadcast',
+      event: 'signal',
+      payload: { type: 'join-request', sender: sessionId },
+    });
+  }, [sessionId]);
+
 
   const createNewRoom = useCallback(async (hostName: string): Promise<string | null> => {
     setLoading(true);
@@ -133,6 +438,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     });
 
     setRoom(roomData as RoomData);
+    sessionStorage.setItem('wp_active_room', roomCode);
     setLoading(false);
     return roomCode;
   }, [sessionId]);
@@ -164,6 +470,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     });
 
     setRoom(roomData as RoomData);
+    sessionStorage.setItem('wp_active_room', roomData.room_code);
     setLoading(false);
     return true;
   }, [sessionId]);
@@ -182,6 +489,10 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     setRoom(null);
     setParticipants([]);
     setMessages([]);
+    setIncomingStream(null);
+    setOutgoingStream(null);
+    setLastSync(null);
+    sessionStorage.removeItem('wp_active_room');
   }, [room, sessionId, isHost]);
 
   const sendMessage = useCallback(async (text: string) => {
@@ -195,7 +506,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     });
   }, [room, sessionId, participants]);
 
-  const toggleMute = useCallback(async () => {
+  const toggleMuteDB = useCallback(async () => {
     if (!room) return;
     const me = participants.find((p) => p.session_id === sessionId);
     if (!me) return;
@@ -216,6 +527,22 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     await supabase.from('rooms').update({ video_name: name }).eq('id', room.id);
   }, [room]);
 
+  // Combined toggle mute
+  const handleToggleMute = async () => {
+    voice.toggleMute();
+    await toggleMuteDB();
+  };
+
+  // Combined join voice (ensures DB state reflects unmuted if needed, though default might be unmuted)
+  const handleJoinVoice = async () => {
+    await voice.joinVoice();
+    // Also ensure we are unmuted in DB?
+    const me = participants.find((p) => p.session_id === sessionId);
+    if (me && me.is_muted) {
+      await toggleMuteDB();
+    }
+  };
+
   return (
     <RoomContext.Provider
       value={{
@@ -225,13 +552,25 @@ export function RoomProvider({ children }: { children: ReactNode }) {
         sessionId,
         isHost,
         loading,
+        outgoingStream,
+        incomingStream,
+        rtcStatus,
+        setOutgoingStream,
+        connectToStream,
         createNewRoom,
         joinRoom,
         leaveRoom,
         sendMessage,
-        toggleMute,
         setPlaybackState,
         setVideoName,
+        lastSync,
+        broadcastSync,
+        roomChannel,
+        ...voice,
+        toggleMute: handleToggleMute, // Override voice.toggleMute
+        joinVoice: handleJoinVoice, // Override voice.joinVoice
+        isInVoice: voice.isInVoice // Explicitly add specific properties if spread doesn't handle them for some reason, though spread should work if they are enumerable.
+        // Actually, explicit overrides after spread ensure we use our wrapper.
       }}
     >
       {children}

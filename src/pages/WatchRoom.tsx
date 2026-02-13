@@ -60,35 +60,45 @@ export default function WatchRoom() {
         </div>
       </header>
 
-      <div className="flex flex-1 overflow-hidden">
-        <div className="flex-1 flex flex-col p-2">
+      <div className="flex flex-1 flex-col lg:flex-row overflow-hidden relative">
+        <div className="flex-1 flex flex-col p-2 lg:p-4 overflow-hidden relative">
           <VideoPlayer />
         </div>
 
-        <AnimatePresence>
+        <AnimatePresence mode="wait">
           {sidebarOpen && (
             <motion.aside
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 320, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="border-l border-border bg-card flex flex-col overflow-hidden flex-shrink-0"
+              initial={{ x: '100%', opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: '100%', opacity: 0 }}
+              transition={{ type: "spring", stiffness: 300, damping: 30 }}
+              className="fixed inset-y-0 right-0 z-50 w-full md:w-80 lg:relative lg:inset-auto lg:h-full lg:w-96 glass border-l-0 lg:border-l border-white/10 shadow-2xl lg:shadow-none flex flex-col"
             >
-              <div className="hidden lg:flex border-b border-border">
+              {/* Mobile Close Handle / Header */}
+              <div className="flex lg:hidden items-center justify-between p-4 border-b border-white/10">
+                <h2 className="text-lg font-bold text-white">
+                  {sidebarTab === 'chat' ? 'Live Chat' : 'Participants'}
+                </h2>
+                <button onClick={() => setSidebarOpen(false)} className="p-2 bg-white/10 rounded-full">
+                  <LogOut className="w-4 h-4 rotate-180" />
+                </button>
+              </div>
+
+              <div className="flex border-b border-white/5 bg-black/20">
                 <button
                   onClick={() => setSidebarTab('chat')}
-                  className={`flex-1 py-2.5 text-xs font-medium transition-colors ${sidebarTab === 'chat' ? 'text-primary border-b-2 border-primary' : 'text-muted-foreground'}`}
+                  className={`flex-1 py-3 text-xs font-bold uppercase tracking-wider transition-all ${sidebarTab === 'chat' ? 'text-primary border-b-2 border-primary bg-white/5' : 'text-muted-foreground hover:bg-white/5'}`}
                 >
                   Chat
                 </button>
                 <button
                   onClick={() => setSidebarTab('people')}
-                  className={`flex-1 py-2.5 text-xs font-medium transition-colors ${sidebarTab === 'people' ? 'text-primary border-b-2 border-primary' : 'text-muted-foreground'}`}
+                  className={`flex-1 py-3 text-xs font-bold uppercase tracking-wider transition-all ${sidebarTab === 'people' ? 'text-primary border-b-2 border-primary bg-white/5' : 'text-muted-foreground hover:bg-white/5'}`}
                 >
                   People
                 </button>
               </div>
-              <div className="flex-1 overflow-hidden">
+              <div className="flex-1 overflow-hidden relative">
                 {sidebarTab === 'chat' ? <ChatPanel /> : <ParticipantList />}
               </div>
             </motion.aside>
