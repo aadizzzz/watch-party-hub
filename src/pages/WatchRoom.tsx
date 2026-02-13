@@ -1,11 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRoom } from '@/context/RoomContext';
 import VideoPlayer from '@/components/VideoPlayer';
 import ChatPanel from '@/components/ChatPanel';
 import ParticipantList from '@/components/ParticipantList';
 import { LogOut, MessageSquare, Users } from 'lucide-react';
-import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function WatchRoom() {
@@ -20,25 +19,23 @@ export default function WatchRoom() {
 
   if (!room) return null;
 
-  const handleLeave = () => {
-    leaveRoom();
+  const handleLeave = async () => {
+    await leaveRoom();
     navigate('/');
   };
 
   return (
     <div className="h-screen flex flex-col bg-background overflow-hidden">
-      {/* Top bar */}
       <header className="flex items-center justify-between px-4 py-2 border-b border-border glass">
         <div className="flex items-center gap-3">
           <h1 className="font-display font-bold text-foreground text-sm">
             Watch<span className="text-gradient">Party</span>
           </h1>
           <span className="text-xs text-muted-foreground hidden sm:inline">
-            Room: <span className="font-mono text-primary">{room.roomCode}</span>
+            Room: <span className="font-mono text-primary">{room.room_code}</span>
           </span>
         </div>
         <div className="flex items-center gap-2">
-          {/* Mobile sidebar toggles */}
           <button
             onClick={() => { setSidebarTab('chat'); setSidebarOpen(!sidebarOpen || sidebarTab !== 'chat'); }}
             className={`p-2 rounded-lg transition-colors lg:hidden ${sidebarTab === 'chat' && sidebarOpen ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground'}`}
@@ -63,14 +60,11 @@ export default function WatchRoom() {
         </div>
       </header>
 
-      {/* Main content */}
       <div className="flex flex-1 overflow-hidden">
-        {/* Video area */}
         <div className="flex-1 flex flex-col p-2">
           <VideoPlayer />
         </div>
 
-        {/* Sidebar - desktop always visible, mobile toggleable */}
         <AnimatePresence>
           {sidebarOpen && (
             <motion.aside
@@ -80,7 +74,6 @@ export default function WatchRoom() {
               transition={{ duration: 0.2 }}
               className="border-l border-border bg-card flex flex-col overflow-hidden flex-shrink-0"
             >
-              {/* Tab switcher (desktop) */}
               <div className="hidden lg:flex border-b border-border">
                 <button
                   onClick={() => setSidebarTab('chat')}
@@ -92,10 +85,9 @@ export default function WatchRoom() {
                   onClick={() => setSidebarTab('people')}
                   className={`flex-1 py-2.5 text-xs font-medium transition-colors ${sidebarTab === 'people' ? 'text-primary border-b-2 border-primary' : 'text-muted-foreground'}`}
                 >
-                  People ({room.participants.length})
+                  People
                 </button>
               </div>
-
               <div className="flex-1 overflow-hidden">
                 {sidebarTab === 'chat' ? <ChatPanel /> : <ParticipantList />}
               </div>

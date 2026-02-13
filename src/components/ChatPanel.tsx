@@ -3,24 +3,24 @@ import { useRoom } from '@/context/RoomContext';
 import { Send } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-function formatTime(ts: number) {
+function formatTime(ts: string) {
   return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 export default function ChatPanel() {
-  const { room, currentUserId, sendMessage } = useRoom();
+  const { messages, sessionId, sendMessage } = useRoom();
   const [text, setText] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [room?.messages.length]);
+  }, [messages.length]);
 
-  const handleSend = () => {
+  const handleSend = async () => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    sendMessage(trimmed);
     setText('');
+    await sendMessage(trimmed);
   };
 
   return (
@@ -29,11 +29,10 @@ export default function ChatPanel() {
         <h3 className="font-display font-semibold text-foreground text-sm">Chat</h3>
       </div>
 
-      {/* Messages */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-3">
         <AnimatePresence initial={false}>
-          {room?.messages.map((msg) => {
-            const isOwn = msg.senderId === currentUserId;
+          {messages.map((msg) => {
+            const isOwn = msg.session_id === sessionId;
             return (
               <motion.div
                 key={msg.id}
@@ -42,7 +41,7 @@ export default function ChatPanel() {
                 className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}
               >
                 <span className="text-[10px] text-muted-foreground mb-0.5">
-                  {msg.senderName} · {formatTime(msg.timestamp)}
+                  {msg.sender_name} · {formatTime(msg.created_at)}
                 </span>
                 <div
                   className={`px-3 py-1.5 rounded-xl text-sm max-w-[85%] ${
@@ -55,12 +54,11 @@ export default function ChatPanel() {
             );
           })}
         </AnimatePresence>
-        {(!room?.messages.length) && (
+        {messages.length === 0 && (
           <p className="text-xs text-muted-foreground text-center mt-8">No messages yet. Say hi! 👋</p>
         )}
       </div>
 
-      {/* Input */}
       <div className="p-3 border-t border-border">
         <div className="flex items-center gap-2 bg-secondary rounded-lg px-3 py-2">
           <input
