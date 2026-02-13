@@ -99,8 +99,18 @@ export default function VideoPlayer() {
     if (!isHost && incomingStream && videoRef.current) {
       console.log('[VideoPlayer] Attaching incoming stream');
       videoRef.current.srcObject = incomingStream;
-      videoRef.current.play().catch(e => console.error("Autoplay failed:", e));
-      setIsStreamReady(true);
+
+      const handleStreamLoad = () => {
+        console.log('[VideoPlayer] Stream data loaded, playing...');
+        setIsStreamReady(true);
+        videoRef.current?.play().catch(e => console.error("Autoplay failed:", e));
+      };
+
+      videoRef.current.addEventListener('loadeddata', handleStreamLoad);
+
+      return () => {
+        videoRef.current?.removeEventListener('loadeddata', handleStreamLoad);
+      };
     }
   }, [incomingStream, isHost]);
 

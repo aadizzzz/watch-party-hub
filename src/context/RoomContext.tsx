@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { RealtimeChannel } from '@supabase/supabase-js';
 
 import { useVoiceChat } from '@/hooks/useVoiceChat';
+import { RTC_CONFIGURATION, BITRATE_CONFIG } from '@/config/webrtcConfig';
 
 export interface Participant {
   id: string;
@@ -161,16 +162,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
   }, [outgoingStream]);
 
   // WebRTC Config
-  const rtcConfig: RTCConfiguration = {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      {
-        urls: 'turn:openrelay.metered.ca:80',
-        username: 'openrelayproject',
-        credential: 'openrelayproject',
-      },
-    ],
-  };
+  const rtcConfig = RTC_CONFIGURATION;
 
 
 
@@ -225,8 +217,17 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     const pc = new RTCPeerConnection(rtcConfig);
     peersRef.current.set(participantId, pc);
 
-    // Add local stream tracks
-    stream.getTracks().forEach(track => pc.addTrack(track, stream));
+    // Add local stream tracks with bitrate limits if possible
+    stream.getTracks().forEach(track => {
+      const sender = pc.addTrack(track, stream);
+      if (track.kind === 'video') {
+        // Apply bitrate limit
+        const params = sender.getParameters();
+        if (!params.encodings) params.encodings = [{}];
+        params.encodings[0].maxBitrate = BITRATE_CONFIG.maxBitrate;
+        sender.setParameters(params).catch(e => console.warn('[WebRTC] Failed to set bitrate parms:', e));
+      }
+    });
 
     // ICE Candidates
     pc.onicecandidate = (event) => {
@@ -237,9 +238,17 @@ export function RoomProvider({ children }: { children: ReactNode }) {
 
     pc.onconnectionstatechange = () => {
       console.log(`[WebRTC] Host connection to ${participantId}: ${pc.connectionState}`);
+      if (pc.connectionState === 'failed') {
+        console.warn('[WebRTC] Connection failed, attempting ICE restart...');
+        pc.restartIce();
+      }
     };
     pc.oniceconnectionstatechange = () => {
       console.log(`[WebRTC] Host ICE connection to ${participantId}: ${pc.iceConnectionState}`);
+      if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
+        console.warn(`[WebRTC] ICE ${pc.iceConnectionState}, attempting restart...`);
+        pc.restartIce();
+      }
     };
 
     // Create Offer
