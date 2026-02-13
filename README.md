@@ -1,73 +1,64 @@
-# Welcome to your Lovable project
+# Watch Party Hub
 
-## Project info
+**Watch Party Hub** is a real-time collaborative video watching platform that allows users to watch videos together in perfect sync. It features built-in voice chat, text chat, and a synchronized video player, making it easy to host virtual movie nights or watch parties with friends.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+## Features
 
-## How can I edit this code?
+-   **Synchronized Playback**: Play, pause, and seek videos in real-time for all participants.
+-   **Real-time Voice Chat**: Built-in voice chat with mute/unmute controls and visual indicators.
+-   **Text Chat**: integrated chat for messaging while watching.
+-   **Room System**: Create private rooms with unique codes to invite friends.
+-   **Session Persistence**: Automatically rejoin your room if you accidentally refresh the page.
+-   **Host Controls**: Hosts have exclusive control over video playback and room settings.
+-   **Responsive Design**: Works seamlessly on desktop and mobile devices.
 
-There are several ways of editing your application.
+## Tech Stack
 
-**Use Lovable**
+-   **Frontend**: React, TypeScript, Vite, Tailwind CSS
+-   **Backend / Realtime**: Supabase (Realtime, Database, Auth)
+-   **UI Components**: Shadcn UI, Lucide React
+-   **State Management**: React Context, Hooks
+-   **WebRTC**: For peer-to-peer voice connections
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+## Getting Started
 
-Changes made via Lovable will be committed automatically to this repo.
+### Prerequisites
 
-**Use your preferred IDE**
+-   Node.js (v18 or higher)
+-   npm or yarn
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+### Installation
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+1.  Clone the repository:
+    ```bash
+    git clone https://github.com/aadizzzz/watch-party-hub.git
+    cd watch-party-hub
+    ```
 
-Follow these steps:
+2.  Install dependencies:
+    ```bash
+    npm install
+    ```
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
+3.  Set up Environment Variables:
+    Create a `.env` file in the root directory and add your Supabase credentials:
+    ```env
+    VITE_SUPABASE_URL=your_supabase_url
+    VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
+    ```
 
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
+4.  Run the development server:
+    ```bash
+    npm run dev
+    ```
 
-# Step 3: Install the necessary dependencies.
-npm i
+## Developer
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
-```
+Developed by **Aditya**.
 
-**Edit a file directly in GitHub**
+-   [GitHub Profile](https://github.com/aadizzzz)
+-   [Portfolio](https://aditya-portfolio.vercel.app/) (Replace with actual if available)
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+## License
 
-**Use GitHub Codespaces**
-
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
-
-## What technologies are used for this project?
-
-This project is built with:
-
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
-
-## How can I deploy this project?
-
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
-
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+This project is licensed under the MIT License.
