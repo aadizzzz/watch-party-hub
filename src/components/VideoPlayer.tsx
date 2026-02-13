@@ -1,24 +1,30 @@
-import { useRef, useCallback, useEffect } from 'react';
+import { useRef, useCallback } from 'react';
 import { useRoom } from '@/context/RoomContext';
 import { Play, Pause, Upload, Film } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 export default function VideoPlayer() {
-  const { room, currentUserId, setPlaybackState, setVideoFile } = useRoom();
+  const { room, isHost, setPlaybackState, setVideoName } = useRoom();
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoUrlRef = useRef<string | null>(null);
 
-  const isHost = room?.participants.find((p) => p.id === currentUserId)?.isHost ?? false;
-  const hasVideo = !!room?.videoFile;
+  const hasVideo = !!videoUrlRef.current || !!room?.video_name;
 
   const handleFileUpload = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      // Video files stay local (too large for storage), synced via playback state
       const url = URL.createObjectURL(file);
-      setVideoFile(url, file.name);
+      videoUrlRef.current = url;
+      setVideoName(file.name);
+      // Force re-render
+      if (videoRef.current) {
+        videoRef.current.src = url;
+      }
     },
-    [setVideoFile]
+    [setVideoName]
   );
 
   const togglePlayback = useCallback(() => {
@@ -33,38 +39,31 @@ export default function VideoPlayer() {
     }
   }, [room, setPlaybackState]);
 
-  // Sync playback state
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !room) return;
-    if (room.playbackState.isPlaying && video.paused) {
-      video.play().catch(() => {});
-    } else if (!room.playbackState.isPlaying && !video.paused) {
-      video.pause();
-    }
-  }, [room?.playbackState.isPlaying]);
-
   return (
     <div className="relative flex-1 flex items-center justify-center bg-background overflow-hidden rounded-lg">
-      {hasVideo ? (
+      {room?.video_name ? (
         <>
           <video
             ref={videoRef}
-            src={room?.videoFile ?? undefined}
+            src={videoUrlRef.current ?? undefined}
             className="w-full h-full object-contain max-h-[calc(100vh-10rem)]"
-            onClick={togglePlayback}
+            onClick={isHost ? togglePlayback : undefined}
           />
-          {/* Playback overlay */}
           <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-background/90 to-transparent">
             <div className="flex items-center gap-3">
-              <button
-                onClick={togglePlayback}
-                className="w-10 h-10 flex items-center justify-center rounded-full bg-primary text-primary-foreground hover:glow-primary transition-all"
-                aria-label={room?.playbackState.isPlaying ? 'Pause' : 'Play'}
-              >
-                {room?.playbackState.isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
-              </button>
-              <span className="text-sm text-muted-foreground truncate">{room?.videoName}</span>
+              {isHost && (
+                <button
+                  onClick={togglePlayback}
+                  className="w-10 h-10 flex items-center justify-center rounded-full bg-primary text-primary-foreground hover:glow-primary transition-all"
+                  aria-label={room.is_playing ? 'Pause' : 'Play'}
+                >
+                  {room.is_playing ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
+                </button>
+              )}
+              <span className="text-sm text-muted-foreground truncate">{room.video_name}</span>
+              {!isHost && !videoUrlRef.current && (
+                <span className="text-xs text-primary animate-pulse-slow">Host is controlling playback</span>
+              )}
             </div>
           </div>
         </>

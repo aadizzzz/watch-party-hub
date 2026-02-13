@@ -4,25 +4,24 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 
 export default function ParticipantList() {
-  const { room, currentUserId, toggleMute } = useRoom();
+  const { room, participants, sessionId, toggleMute } = useRoom();
   const [copied, setCopied] = useState(false);
-  const currentUser = room?.participants.find((p) => p.id === currentUserId);
+  const currentUser = participants.find((p) => p.session_id === sessionId);
 
   const copyInvite = () => {
     if (!room) return;
-    navigator.clipboard.writeText(room.roomCode);
+    navigator.clipboard.writeText(room.room_code);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   return (
     <div className="flex flex-col">
-      {/* Room code */}
       <div className="px-4 py-3 border-b border-border">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Room Code</p>
-            <p className="font-display font-bold text-primary tracking-widest">{room?.roomCode}</p>
+            <p className="font-display font-bold text-primary tracking-widest">{room?.room_code}</p>
           </div>
           <button
             onClick={copyInvite}
@@ -34,13 +33,12 @@ export default function ParticipantList() {
         </div>
       </div>
 
-      {/* Participants */}
       <div className="px-4 py-3">
         <h3 className="font-display font-semibold text-foreground text-sm mb-3">
-          Watching ({room?.participants.length ?? 0}/6)
+          Watching ({participants.length}/6)
         </h3>
         <div className="space-y-2">
-          {room?.participants.map((p) => (
+          {participants.map((p) => (
             <motion.div
               key={p.id}
               initial={{ opacity: 0, x: -10 }}
@@ -53,25 +51,25 @@ export default function ParticipantList() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm font-medium text-foreground truncate">{p.name}</span>
-                  {p.isHost && <Crown className="w-3 h-3 text-primary flex-shrink-0" />}
-                  {p.id === currentUserId && (
+                  {p.is_host && <Crown className="w-3 h-3 text-primary flex-shrink-0" />}
+                  {p.session_id === sessionId && (
                     <span className="text-[10px] text-muted-foreground">(you)</span>
                   )}
                 </div>
               </div>
-              {p.id === currentUserId ? (
+              {p.session_id === sessionId ? (
                 <button
                   onClick={toggleMute}
                   className={`p-1.5 rounded-lg transition-colors ${
-                    p.isMuted ? 'text-destructive bg-destructive/10' : 'text-success bg-success/10'
+                    p.is_muted ? 'text-destructive bg-destructive/10' : 'text-success bg-success/10'
                   }`}
-                  aria-label={p.isMuted ? 'Unmute' : 'Mute'}
+                  aria-label={p.is_muted ? 'Unmute' : 'Mute'}
                 >
-                  {p.isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  {p.is_muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
                 </button>
               ) : (
-                <span className={`p-1.5 ${p.isMuted ? 'text-destructive/50' : 'text-success/50'}`}>
-                  {p.isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                <span className={`p-1.5 ${p.is_muted ? 'text-destructive/50' : 'text-success/50'}`}>
+                  {p.is_muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
                 </span>
               )}
             </motion.div>
@@ -79,19 +77,18 @@ export default function ParticipantList() {
         </div>
       </div>
 
-      {/* Mute button (large, TV-friendly) */}
       {currentUser && (
         <div className="px-4 mt-auto pb-4">
           <button
             onClick={toggleMute}
             className={`w-full py-3 rounded-lg font-medium text-sm flex items-center justify-center gap-2 transition-all ${
-              currentUser.isMuted
+              currentUser.is_muted
                 ? 'bg-destructive/10 text-destructive border border-destructive/20'
                 : 'bg-success/10 text-success border border-success/20'
             }`}
           >
-            {currentUser.isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            {currentUser.isMuted ? 'Unmute' : 'Mute'}
+            {currentUser.is_muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            {currentUser.is_muted ? 'Unmute' : 'Mute'}
           </button>
         </div>
       )}
